@@ -1,6 +1,7 @@
 import json
 import pathlib
 import re
+from itertools import product
 
 import duckdb
 import pandas as pd
@@ -43,6 +44,20 @@ def is_lvr_tier(tier):
     return bool(LVR_NAME.search(tier.get("name") or "")) or tier.get("unitOfMeasure") == "PERCENT"
 
 
+def fixed_term(rate):
+    """Fixed term in months, from additionalValue or, if that is missing, a MONTH tier."""
+    if rate.get("lendingRateType") != "FIXED":
+        return None
+    months = duration_to_months(rate.get("additionalValue"))
+    if months is None:
+        for tier in rate.get("tiers") or []:
+            low, high = to_float(tier.get("minimumValue")), to_float(tier.get("maximumValue"))
+            # only trust an exact term (12 to 12), not a range (12 to 36)
+            if tier.get("unitOfMeasure") == "MONTH" and low is not None and low == high:
+                return int(low)
+    return months
+
+
 def is_special_product(detail):
     """True if the eligibility rules limit the loan to a particular group or purpose."""
     texts = []
@@ -54,21 +69,22 @@ def is_special_product(detail):
 
 
 def flatten_rates(detail, bank):
-    """One row per product x rate x LVR tier."""
+    """One row per product x rate x LVR tier (x loan amount tier, if there are several)."""
     rows = []
     special = is_special_product(detail)
     for rate in detail.get("lendingRates", []):
         lvr_tiers = [t for t in rate.get("tiers", []) if is_lvr_tier(t)]
         if not lvr_tiers:
             lvr_tiers = [None]   # no LVR tier means the rate applies to any LVR
-        for tier in lvr_tiers:
+        # no DOLLAR tier means the bank stated no loan amount limits, so leave them empty
+        amount_tiers = [t for t in rate.get("tiers", []) if t.get("unitOfMeasure") == "DOLLAR"] or [{}]
+        for tier, amount in product(lvr_tiers, amount_tiers):
             rows.append({
                 "bank": bank,
                 "product_id": detail["productId"],
                 "product_name": detail.get("name"),
                 "rate_type": rate.get("lendingRateType"),
-                "fixed_term_months": duration_to_months(rate.get("additionalValue"))
-                    if rate.get("lendingRateType") == "FIXED" else None,
+                "fixed_term_months": fixed_term(rate),
                 "loan_purpose": rate.get("loanPurpose"),
                 "repayment_type": rate.get("repaymentType"),
                 "rate": to_float(rate.get("rate")),
@@ -77,6 +93,8 @@ def flatten_rates(detail, bank):
                 # stays empty when the bank gives no maximum, e.g. "80.01% or more"
                 "lvr_max": to_float(tier.get("maximumValue")) if tier else 1.0,
                 "lvr_given": tier is not None,
+                "loan_amount_min": to_float(amount.get("minimumValue")),
+                "loan_amount_max": to_float(amount.get("maximumValue")),
                 "is_discount": "DISCOUNT" in (rate.get("lendingRateType") or ""),
                 "is_special": special,
                 "product_last_updated": detail.get("lastUpdated"),

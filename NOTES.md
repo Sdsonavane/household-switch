@@ -7,3 +7,9 @@ Day 1 lessons
 
 Day 2 lessons
 - Found 0.10% 'rates' at CommBank, which are probably discounts, not rates. Lesson: never trust a column until you've checked its range.
+
+## Day 2 lessons (continued)
+- LVR bug: matched tiers only by name "LVR". Other banks use different names, so 579 rows silently had no LVR. Fixed by matching name OR unit PERCENT. Down to 85.
+- Checked the evidence first: all 625 PERCENT tiers really are LVR.
+- Special loans (veterans, defence, bridging) flagged from eligibility text, not product names.
+- Fair comparisons need the same purpose, repayment type, rate type and LVR. "Lowest rate overall" is misleading.
