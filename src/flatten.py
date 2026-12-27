@@ -8,6 +8,16 @@ import pandas as pd
 RAW = pathlib.Path("data/raw")
 DB = pathlib.Path("data/clean/loans.duckdb")
 
+LVR_NAME = re.compile(r"\bLVR\b|loan[\s-]*to[\s-]*value", re.IGNORECASE)
+
+# Wording that means a loan is only for a particular group or purpose.
+# Searched for in the eligibility rules, or in the name if a product has no rules.
+SPECIAL = re.compile(
+    r"veteran|defence force|sustainable upgrades|bridging"
+    r"|existing home loan customers only|must have or be approved for",
+    re.IGNORECASE,
+)
+
 
 def to_float(value):
     """Turn '0.0669' into 0.0669. Return None if missing or not a number."""
@@ -28,11 +38,27 @@ def duration_to_months(value):
     return int(years or 0) * 12 + int(months or 0)
 
 
+def is_lvr_tier(tier):
+    """Banks name LVR tiers differently, so check the name or a PERCENT unit."""
+    return bool(LVR_NAME.search(tier.get("name") or "")) or tier.get("unitOfMeasure") == "PERCENT"
+
+
+def is_special_product(detail):
+    """True if the eligibility rules limit the loan to a particular group or purpose."""
+    texts = []
+    for rule in detail.get("eligibility") or []:
+        texts += [rule.get("additionalValue"), rule.get("additionalInfo")]
+    if not any(texts):
+        texts = [detail.get("name")]   # fallback: the bank gave no eligibility text
+    return any(SPECIAL.search(t) for t in texts if t)
+
+
 def flatten_rates(detail, bank):
     """One row per product x rate x LVR tier."""
     rows = []
+    special = is_special_product(detail)
     for rate in detail.get("lendingRates", []):
-        lvr_tiers = [t for t in rate.get("tiers", []) if t.get("name") == "LVR"]
+        lvr_tiers = [t for t in rate.get("tiers", []) if is_lvr_tier(t)]
         if not lvr_tiers:
             lvr_tiers = [None]   # no LVR tier means the rate applies to any LVR
         for tier in lvr_tiers:
@@ -48,8 +74,11 @@ def flatten_rates(detail, bank):
                 "rate": to_float(rate.get("rate")),
                 "comparison_rate": to_float(rate.get("comparisonRate")),
                 "lvr_min": to_float(tier.get("minimumValue")) if tier else 0.0,
+                # stays empty when the bank gives no maximum, e.g. "80.01% or more"
                 "lvr_max": to_float(tier.get("maximumValue")) if tier else 1.0,
                 "lvr_given": tier is not None,
+                "is_discount": "DISCOUNT" in (rate.get("lendingRateType") or ""),
+                "is_special": special,
                 "product_last_updated": detail.get("lastUpdated"),
                 "fetched_at": detail.get("_fetched_at"),
                 "application_uri": detail.get("applicationUri"),
@@ -104,6 +133,7 @@ if __name__ == "__main__":
     print("rates:", len(rates_df), "| fees:", len(fees_df), "| features:", len(features_df))
     print(con.execute("""
         SELECT bank, COUNT(*) AS rate_rows, ROUND(MIN(rate) * 100, 2) AS lowest_rate_pct
-        FROM rates GROUP BY bank ORDER BY lowest_rate_pct
+        FROM rates WHERE NOT is_discount AND NOT is_special
+        GROUP BY bank ORDER BY lowest_rate_pct
     """).df())
     con.close()
