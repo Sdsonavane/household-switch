@@ -1,4 +1,7 @@
-from src.flatten import to_float, duration_to_months, is_lvr_tier, fixed_term, is_special_product
+from src.flatten import (
+    to_float, duration_to_months, is_lvr_tier, fixed_term, is_special_product,
+    fee_per_year, flatten_fees,
+)
 
 
 def test_to_float():
@@ -37,3 +40,44 @@ def test_is_special_product():
     assert is_special_product({"name": "Home Loan", "eligibility": rule})
     assert is_special_product({"name": "Veterans Loan"})   # no rules, so use the name
     assert not is_special_product({"name": "Basic Home Loan"})
+
+
+def test_fee_per_year():
+    assert fee_per_year(10.0, "P1M") == 120
+    assert fee_per_year(395.0, "P1Y") == 395
+    assert fee_per_year(1.0, "P1D") == 365
+    assert fee_per_year(1.0, "P1W") == 52
+    assert fee_per_year(1.0, "P2W") == 26
+    assert fee_per_year(100.0, "P3M") == 400
+    assert fee_per_year(100.0, "P6M") == 200
+    assert fee_per_year(None, "P1M") is None
+    assert fee_per_year(20.0, "5 Business Days") is None   # late fee, not a repeating one
+
+
+def nab_style_fee(frequency):
+    return {"productId": "x", "fees": [{
+        "name": "Annual service fee", "feeType": "PERIODIC", "feeMethodUType": "fixedAmount",
+        "fixedAmount": {"amount": "250.00"}, "additionalValue": frequency}]}
+
+
+def test_nab_annual_fee_corrected_when_sent_as_daily():
+    fee = flatten_fees(nab_style_fee("P1D"), "NATIONAL AUSTRALIA BANK")[0]
+    assert fee["frequency"] == "P1D"          # raw value kept
+    assert fee["frequency_corrected"] is True
+    assert fee["fee_per_year"] == 250
+
+
+def test_nab_correction_stops_when_nab_changes_its_data():
+    fixed = flatten_fees(nab_style_fee("P1Y"), "NATIONAL AUSTRALIA BANK")[0]
+    assert fixed["frequency_corrected"] is False
+    assert fixed["fee_per_year"] == 250
+
+    monthly = flatten_fees(nab_style_fee("P1M"), "NATIONAL AUSTRALIA BANK")[0]
+    assert monthly["frequency_corrected"] is False
+    assert monthly["fee_per_year"] == 250 * 12   # trust the new value
+
+
+def test_correction_is_only_for_nab():
+    fee = flatten_fees(nab_style_fee("P1D"), "ANZ")[0]
+    assert fee["frequency_corrected"] is False
+    assert fee["fee_per_year"] == 250 * 365

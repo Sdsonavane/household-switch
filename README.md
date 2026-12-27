@@ -6,7 +6,7 @@ tells you whether switching saves money and how much.
 
 ## Status
 - [x] Day 1: Fetch home loan products from 5 banks (36 products)
-- [ ] Week 1: Fetch rates and fees, flatten into one clean DuckDB table
+- [x] Week 1: Fetch rates and fees, flatten into one clean DuckDB table
 - [ ] Week 2: Loan cost calculator and "best loans for me" search
 - [ ] Week 3: AI agent and Streamlit chat app (live link)
 - [ ] Week 4: Eval suite and energy plans
@@ -19,6 +19,9 @@ tells you whether switching saves money and how much.
 ## How to run
     python3 -m venv .venv && source .venv/bin/activate
     pip install -r requirements.txt
-    python src/fetch_products.py
+    python src/fetch_products.py   # list home loans from 5 banks
+    python src/fetch_details.py    # rates, fees, features for each loan
+    python src/flatten.py          # validate, then build data/clean/loans.duckdb
+    python -m pytest -q            # unit tests
 
 *General information only, not financial advice.*

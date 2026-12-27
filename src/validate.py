@@ -41,13 +41,44 @@ rates_schema = pa.DataFrameSchema(
     ],
 )
 
+fees_schema = pa.DataFrameSchema(
+    columns={
+        "bank": pa.Column(str),
+        "product_id": pa.Column(str),
+        "fee_name": pa.Column(str),
+        "fee_type": pa.Column(str, pa.Check.isin([
+            "UPFRONT", "PERIODIC", "EVENT", "EXIT", "LATE_PAYMENT", "ENQUIRY", "VARIATION", "OTHER"])),
+        "fee_method": pa.Column(str, pa.Check.isin(["fixedAmount", "variable", "rateBased"])),
+        "amount": pa.Column(float, pa.Check.in_range(0, 5000), nullable=True),
+        "frequency_corrected": pa.Column(bool),
+        # over $2,000 a year probably means a wrong frequency, e.g. a yearly fee sent as daily
+        "fee_per_year": pa.Column(float, pa.Check.in_range(0, 2000), nullable=True),
+    },
+    checks=[
+        # a fixed fee must have an amount, and only fixed fees have one
+        pa.Check(lambda df: (df.fee_method == "fixedAmount") == df.amount.notna(),
+                 name="amount_only_for_fixed_fees"),
+        # a repeating fee is useless without how often it repeats (P1M = monthly, P1Y = yearly)
+        pa.Check(lambda df: (df.fee_type != "PERIODIC")
+                 | df.frequency.astype("string").str.fullmatch(r"P\d+[DWMY]").fillna(False).astype(bool),
+                 name="periodic_fee_has_frequency"),
+        # an unknown frequency code would leave the yearly cost empty, hiding a real fee
+        pa.Check(lambda df: (df.fee_type != "PERIODIC") | df.amount.isna() | df.fee_per_year.notna(),
+                 name="periodic_fee_has_yearly_cost"),
+        pa.Check(lambda df: set(df.bank) == BANKS, name="all_five_banks_have_fees"),
+    ],
+)
+
 
 def validate():
     con = duckdb.connect(DB, read_only=True)
     df = con.execute("SELECT * FROM rates").df()
+    fees = con.execute("SELECT * FROM fees").df()
     con.close()
     rates_schema.validate(df, lazy=True)   # lazy=True reports ALL failures, not just the first
     print(f"rates: {len(df)} rows passed all checks")
+    fees_schema.validate(fees, lazy=True)
+    print(f"fees: {len(fees)} rows passed all checks")
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@ from itertools import product
 import duckdb
 import pandas as pd
 
+from validate import fees_schema, rates_schema
+
 RAW = pathlib.Path("data/raw")
 DB = pathlib.Path("data/clean/loans.duckdb")
 
@@ -18,6 +20,18 @@ SPECIAL = re.compile(
     r"|existing home loan customers only|must have or be approved for",
     re.IGNORECASE,
 )
+
+# How many times a year a fee is charged, by its frequency code.
+TIMES_PER_YEAR = {"P1D": 365, "P1W": 52, "P2W": 26, "P1M": 12, "P3M": 4, "P6M": 2, "P1Y": 1}
+
+# Fee frequencies we believe the bank sent wrongly:
+# (bank, fee name) -> (wrong value the bank sends, correct value).
+# NAB sends its $250 "Annual service fee" as P1D (daily), which would be $91,250 a year.
+# The name says annual, so treat it as P1Y. The raw value stays in the frequency column.
+# Only applied while the bank still sends the wrong value, so it stops if they fix it.
+FREQUENCY_CORRECTIONS = {
+    ("NATIONAL AUSTRALIA BANK", "Annual service fee"): ("P1D", "P1Y"),
+}
 
 
 def to_float(value):
@@ -104,17 +118,41 @@ def flatten_rates(detail, bank):
     return rows
 
 
+def fee_per_year(amount, frequency):
+    """Yearly cost of a repeating fee. None if the amount or frequency isn't usable."""
+    times = TIMES_PER_YEAR.get(frequency)
+    if amount is None or times is None:
+        return None
+    return amount * times
+
+
+def correct_frequency(bank, fee_name, frequency):
+    """Fix a known wrong frequency. Anything else is returned unchanged."""
+    wrong, right = FREQUENCY_CORRECTIONS.get((bank, fee_name), (None, None))
+    return right if wrong is not None and frequency == wrong else frequency
+
+
 def flatten_fees(detail, bank):
     """One row per product x fee."""
-    return [{
-        "bank": bank,
-        "product_id": detail["productId"],
-        "fee_name": f.get("name"),
-        "fee_type": f.get("feeType"),
-        "amount": to_float(f.get("amount")),
-        "frequency": f.get("additionalValue"),
-        "info": f.get("additionalInfo"),
-    } for f in detail.get("fees", [])]
+    rows = []
+    for f in detail.get("fees", []):
+        # only fixed fees have a dollar amount; variable and rate-based fees stay empty
+        amount = to_float((f.get("fixedAmount") or {}).get("amount"))
+        raw_frequency = f.get("additionalValue")
+        frequency = correct_frequency(bank, f.get("name"), raw_frequency)
+        rows.append({
+            "bank": bank,
+            "product_id": detail["productId"],
+            "fee_name": f.get("name"),
+            "fee_type": f.get("feeType"),
+            "fee_method": f.get("feeMethodUType"),
+            "amount": amount,
+            "frequency": raw_frequency,   # exactly as the bank sent it
+            "frequency_corrected": frequency != raw_frequency,
+            "fee_per_year": fee_per_year(amount, frequency),
+            "info": f.get("additionalInfo"),
+        })
+    return rows
 
 
 def flatten_features(detail, bank):
@@ -143,6 +181,10 @@ if __name__ == "__main__":
     features_df = pd.DataFrame(features)
 
     DB.parent.mkdir(parents=True, exist_ok=True)
+    # validate BEFORE writing, so bad data never reaches the database
+    rates_schema.validate(rates_df, lazy=True)
+    fees_schema.validate(fees_df, lazy=True)
+
     con = duckdb.connect(str(DB))
     con.execute("CREATE OR REPLACE TABLE rates AS SELECT * FROM rates_df")
     con.execute("CREATE OR REPLACE TABLE fees AS SELECT * FROM fees_df")
