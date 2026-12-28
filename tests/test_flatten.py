@@ -1,6 +1,6 @@
 from src.flatten import (
     to_float, duration_to_months, is_lvr_tier, fixed_term, is_special_product,
-    fee_per_year, flatten_fees, needs_package, rate_label,
+    fee_per_year, flatten_fees, needs_package, rate_label, fee_applies_to,
 )
 
 
@@ -96,3 +96,13 @@ def test_rate_label():
     assert rate_label({"additionalInfo": "This is the minimum advertised rate"}) == "minimum"
     assert rate_label({"additionalValue": "This is the maximum rate for the product"}) == "maximum"
     assert rate_label({}) == "standard"
+
+
+def test_fee_applies_to():
+    waiver = {"description": "This fee is waived for customers that have Premier Advantage Package"}
+    assert fee_applies_to({"additionalInfo": "Payable if your loan is with the former State Bank of Victoria"}) == "old_loans"
+    assert fee_applies_to({"additionalInfo": "Charged when your home loan has package benefits"}) == "package"
+    assert fee_applies_to({"additionalInfo": "For customers opting for Premier Advantage Package"}) == "package"
+    assert fee_applies_to({"discounts": [waiver]}) == "without_package"
+    assert fee_applies_to({"additionalInfo": "One package fee covers up to 5 loan applications"}) == "everyone"
+    assert fee_applies_to({}) == "everyone"

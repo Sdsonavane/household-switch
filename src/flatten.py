@@ -156,6 +156,21 @@ def correct_frequency(bank, fee_name, frequency):
     return right if wrong is not None and frequency == wrong else frequency
 
 
+def fee_applies_to(fee):
+    """Who pays this fee: 'old_loans', 'package', 'without_package' or 'everyone'."""
+    info = (fee.get("additionalInfo") or "").lower()
+    if "state bank of victoria" in info:
+        return "old_loans"
+    if "package benefits" in info or "opting for" in info:
+        return "package"
+    # Westpac waives some fees for customers who have its package
+    for discount in fee.get("discounts") or []:
+        text = (discount.get("description") or "").lower()
+        if "waived" in text and "package" in text:
+            return "without_package"
+    return "everyone"
+
+
 def flatten_fees(detail, bank):
     """One row per product x fee."""
     rows = []
@@ -174,6 +189,7 @@ def flatten_fees(detail, bank):
             "frequency": raw_frequency,   # exactly as the bank sent it
             "frequency_corrected": frequency != raw_frequency,
             "fee_per_year": fee_per_year(amount, frequency),
+            "applies_to": fee_applies_to(f),
             "info": f.get("additionalInfo"),
         })
     return rows
