@@ -1,5 +1,5 @@
 import pytest
-from calculator import monthly_repayment, balance_after, interest_paid, cost_over_years
+from calculator import monthly_repayment, balance_after, interest_paid, cost_over_years, add_up_fees
 
 
 def test_monthly_repayment():
@@ -28,3 +28,10 @@ def test_fees_are_added_exactly():
 
 def test_zero_interest_loan():
     assert monthly_repayment(360_000, 0, 30) == 1000
+
+
+def test_add_up_fees():
+    assert add_up_fees([600, 100]) == (700, True)
+    assert add_up_fees([200, None]) == (200, False)
+    assert add_up_fees([None]) == (0, False)
+    assert add_up_fees([]) == (0, False)

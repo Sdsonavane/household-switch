@@ -32,6 +32,13 @@ def cost_over_years(principal, annual_rate, years, compare_years, upfront_fees=0
     return interest + fees
 
 
+def add_up_fees(amounts):
+    """Return (total, complete). complete is False if any fee is unknown."""
+    known = [a for a in amounts if a is not None]
+    complete = len(amounts) > 0 and len(known) == len(amounts)
+    return sum(known), complete
+
+
 if __name__ == "__main__":
     current = cost_over_years(600_000, 0.0640, 30, 5)
     new = cost_over_years(600_000, 0.0589, 30, 5, upfront_fees=600, fees_per_year=395)
