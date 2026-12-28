@@ -6,6 +6,8 @@ from calculator import (
     cost_over_years,
     add_up_fees,
     fixed_then_variable_interest,
+    comparison_rate,
+    estimate_later_rate,
 )
 
 
@@ -49,10 +51,28 @@ def test_fixed_then_variable_interest():
     same_rate = fixed_then_variable_interest(600_000, 0.06, 24, 0.06, 30, 5)
     assert same_rate == pytest.approx(interest_paid(600_000, 0.06, 30, 60))
 
-    # Fixed for all 5 years, so the 9% variable rate is never used
-    all_fixed = fixed_then_variable_interest(600_000, 0.06, 60, 0.09, 30, 5)
+    # Fixed for 7 years, so the 9% variable rate is never used
+    all_fixed = fixed_then_variable_interest(600_000, 0.06, 84, 0.09, 30, 5)
     assert all_fixed == pytest.approx(interest_paid(600_000, 0.06, 30, 60))
 
     # Fixed for 2 years, then a higher rate for 3 years
     rate_jumps = fixed_then_variable_interest(600_000, 0.0682, 24, 0.0858, 30, 5)
     assert rate_jumps == pytest.approx(230_022, abs=1)
+
+
+def test_comparison_rate():
+    # No fees and no rate change, so it equals the loan's own rate
+    assert comparison_rate(0.0694, 0, 0.0694) == pytest.approx(0.0694, abs=0.00001)
+
+    # Westpac Rocket without the package: the bank publishes 9.37%
+    assert comparison_rate(0.0923, 0, 0.0923, 700, 96, 350) == pytest.approx(0.0937, abs=0.0002)
+
+    # A leave fee makes the loan cost more, so the rate goes up
+    assert comparison_rate(0.0694, 0, 0.0694, leave_fees=400) > 0.06944
+
+
+def test_estimate_later_rate():
+    # Round trip: turn 8.6% into a comparison rate, then get 8.6% back
+    published = comparison_rate(0.0682, 24, 0.086, 200, 395, 350)
+    estimate = estimate_later_rate(0.0682, 24, published, 200, 395, 350)
+    assert estimate == pytest.approx(0.086, abs=0.00001)
