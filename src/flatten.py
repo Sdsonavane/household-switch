@@ -118,6 +118,7 @@ def flatten_rates(detail, bank):
                 "is_discount": "DISCOUNT" in (rate.get("lendingRateType") or ""),
                 "is_special": special,
                 "needs_package": needs_package(rate),
+                "interest_payment_due": rate.get("interestPaymentDue"),
                 "product_last_updated": detail.get("lastUpdated"),
                 "fetched_at": detail.get("_fetched_at"),
                 "application_uri": detail.get("applicationUri"),
