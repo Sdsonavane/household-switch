@@ -171,6 +171,23 @@ def fee_applies_to(fee):
     return "everyone"
 
 
+START_FEES = ["establishment fee", "application fee", "loan approval fee",
+              "documentation fee", "document processing fee"]
+
+
+def switch_stage(bank, fee):
+    """'start' if paid to open the loan, 'leave' if paid to close it, otherwise 'other'."""
+    name = (fee.get("name") or "").lower()
+    if "discharge" in name:
+        return "leave"
+    if any(words in name for words in START_FEES):
+        return "start"
+    # CommBank charges this to open a loan. ANZ has a fee with the same name, but not for opening one.
+    if bank == "CommBank" and name == "settlement fee":
+        return "start"
+    return "other"
+
+
 def flatten_fees(detail, bank):
     """One row per product x fee."""
     rows = []
@@ -190,6 +207,7 @@ def flatten_fees(detail, bank):
             "frequency_corrected": frequency != raw_frequency,
             "fee_per_year": fee_per_year(amount, frequency),
             "applies_to": fee_applies_to(f),
+            "switch_stage": switch_stage(bank, f),
             "info": f.get("additionalInfo"),
         })
     return rows

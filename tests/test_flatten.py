@@ -1,6 +1,7 @@
 from src.flatten import (
     to_float, duration_to_months, is_lvr_tier, fixed_term, is_special_product,
     fee_per_year, flatten_fees, needs_package, rate_label, fee_applies_to,
+    switch_stage,
 )
 
 
@@ -106,3 +107,12 @@ def test_fee_applies_to():
     assert fee_applies_to({"discounts": [waiver]}) == "without_package"
     assert fee_applies_to({"additionalInfo": "One package fee covers up to 5 loan applications"}) == "everyone"
     assert fee_applies_to({}) == "everyone"
+
+
+def test_switch_stage():
+    assert switch_stage("CommBank", {"name": "Settlement Fee"}) == "start"
+    assert switch_stage("CommBank", {"name": "Settlement Fee (Discharge)"}) == "leave"
+    assert switch_stage("ANZ", {"name": "Settlement Fee"}) == "other"
+    assert switch_stage("Westpac", {"name": "Lending Establishment Fee"}) == "start"
+    assert switch_stage("Westpac", {"name": "Late Payment Fee"}) == "other"
+    assert switch_stage("Westpac", {}) == "other"
