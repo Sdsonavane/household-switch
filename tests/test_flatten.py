@@ -1,6 +1,6 @@
 from src.flatten import (
     to_float, duration_to_months, is_lvr_tier, fixed_term, is_special_product,
-    fee_per_year, flatten_fees, needs_package,
+    fee_per_year, flatten_fees, needs_package, rate_label,
 )
 
 
@@ -88,3 +88,11 @@ def test_needs_package():
     assert needs_package({"additionalInfo": "Principal and Interest repayment type with Package"})
     assert not needs_package({"additionalInfo": "Online Offer"})
     assert not needs_package({})
+
+
+def test_rate_label():
+    assert rate_label({"additionalInfo": "Online Offer"}) == "online_offer"
+    assert rate_label({"additionalInfo": "Interest in Advance - Share Investment"}) == "share_investment"
+    assert rate_label({"additionalInfo": "This is the minimum advertised rate"}) == "minimum"
+    assert rate_label({"additionalValue": "This is the maximum rate for the product"}) == "maximum"
+    assert rate_label({}) == "standard"
