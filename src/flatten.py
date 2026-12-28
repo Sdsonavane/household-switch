@@ -82,6 +82,12 @@ def is_special_product(detail):
     return any(SPECIAL.search(t) for t in texts if t)
 
 
+def needs_package(rate):
+    """True if the bank's description says this rate comes with a paid package."""
+    info = rate.get("additionalInfo") or ""
+    return "package" in info.lower()
+
+
 def flatten_rates(detail, bank):
     """One row per product x rate x LVR tier (x loan amount tier, if there are several)."""
     rows = []
@@ -111,6 +117,7 @@ def flatten_rates(detail, bank):
                 "loan_amount_max": to_float(amount.get("maximumValue")),
                 "is_discount": "DISCOUNT" in (rate.get("lendingRateType") or ""),
                 "is_special": special,
+                "needs_package": needs_package(rate),
                 "product_last_updated": detail.get("lastUpdated"),
                 "fetched_at": detail.get("_fetched_at"),
                 "application_uri": detail.get("applicationUri"),

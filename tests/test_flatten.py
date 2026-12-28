@@ -1,6 +1,6 @@
 from src.flatten import (
     to_float, duration_to_months, is_lvr_tier, fixed_term, is_special_product,
-    fee_per_year, flatten_fees,
+    fee_per_year, flatten_fees, needs_package,
 )
 
 
@@ -81,3 +81,10 @@ def test_correction_is_only_for_nab():
     fee = flatten_fees(nab_style_fee("P1D"), "ANZ")[0]
     assert fee["frequency_corrected"] is False
     assert fee["fee_per_year"] == 250 * 365
+
+
+def test_needs_package():
+    assert needs_package({"additionalInfo": "Our Premier Advantage Package offers a discount"})
+    assert needs_package({"additionalInfo": "Principal and Interest repayment type with Package"})
+    assert not needs_package({"additionalInfo": "Online Offer"})
+    assert not needs_package({})
