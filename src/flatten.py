@@ -6,6 +6,7 @@ from itertools import product
 import duckdb
 import pandas as pd
 
+from later_rates import add_later_rates
 from validate import fees_schema, rates_schema
 
 RAW = pathlib.Path("data/raw")
@@ -247,6 +248,7 @@ if __name__ == "__main__":
     con.execute("CREATE OR REPLACE TABLE rates AS SELECT * FROM rates_df")
     con.execute("CREATE OR REPLACE TABLE fees AS SELECT * FROM fees_df")
     con.execute("CREATE OR REPLACE TABLE features AS SELECT * FROM features_df")
+    print("later rates:", add_later_rates(con))
 
     print("rates:", len(rates_df), "| fees:", len(fees_df), "| features:", len(features_df))
     print(con.execute("""

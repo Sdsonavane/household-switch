@@ -70,6 +70,9 @@ def test_comparison_rate():
     # A leave fee makes the loan cost more, so the rate goes up
     assert comparison_rate(0.0694, 0, 0.0694, leave_fees=400) > 0.06944
 
+    # ANZ fixed for 2 years, then 7.74%: the bank publishes 7.54%
+    assert comparison_rate(0.0674, 24, 0.0774) == pytest.approx(0.0754, abs=0.0002)
+
 
 def test_estimate_later_rate():
     # Round trip: turn 8.6% into a comparison rate, then get 8.6% back
