@@ -39,6 +39,18 @@ def add_up_fees(amounts):
     return sum(known), complete
 
 
+def fixed_then_variable_interest(principal, fixed_rate, fixed_months, variable_rate, years, compare_years):
+    """Interest paid when a fixed rate changes to a variable rate partway through."""
+    months = compare_years * 12
+    if fixed_months >= months:
+        return interest_paid(principal, fixed_rate, years, months)
+    fixed_part = interest_paid(principal, fixed_rate, years, fixed_months)
+    still_owed = balance_after(principal, fixed_rate, years, fixed_months)
+    years_left = years - fixed_months / 12
+    variable_part = interest_paid(still_owed, variable_rate, years_left, months - fixed_months)
+    return fixed_part + variable_part
+
+
 if __name__ == "__main__":
     current = cost_over_years(600_000, 0.0640, 30, 5)
     new = cost_over_years(600_000, 0.0589, 30, 5, upfront_fees=600, fees_per_year=395)
