@@ -88,6 +88,21 @@ def needs_package(rate):
     return "package" in info.lower()
 
 
+def rate_label(rate):
+    """Which version of the price this is. 'standard' if nothing special."""
+    # NAB's Defence Force loan puts this text in additionalValue instead
+    info = f"{rate.get('additionalInfo') or ''} {rate.get('additionalValue') or ''}".lower()
+    if "online offer" in info:
+        return "online_offer"
+    if "share investment" in info:
+        return "share_investment"
+    if "minimum advertised rate" in info:
+        return "minimum"
+    if "maximum rate for the product" in info:
+        return "maximum"
+    return "standard"
+
+
 def flatten_rates(detail, bank):
     """One row per product x rate x LVR tier (x loan amount tier, if there are several)."""
     rows = []
@@ -119,6 +134,7 @@ def flatten_rates(detail, bank):
                 "is_special": special,
                 "needs_package": needs_package(rate),
                 "interest_payment_due": rate.get("interestPaymentDue"),
+                "rate_label": rate_label(rate),
                 "product_last_updated": detail.get("lastUpdated"),
                 "fetched_at": detail.get("_fetched_at"),
                 "application_uri": detail.get("applicationUri"),
